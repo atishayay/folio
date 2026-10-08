@@ -84,6 +84,9 @@ function createTab({ cwdFrom, index = tabs.length } = {}) {
     macOptionClickForcesSelection: true,
     drawBoldTextInBrightColors: true,
     theme: theme.terminal,
+    // OSC 8 hyperlinks (Claude Code, gh, ls --hyperlink). xterm's default asks
+    // with confirm() and then calls window.open().
+    linkHandler: { activate: (_e, uri) => api.openExternal(uri) },
   });
   const fit = new FitAddon.FitAddon();
   const search = new SearchAddon.SearchAddon();
