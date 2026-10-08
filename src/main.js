@@ -213,9 +213,12 @@ ipcMain.handle('pty:info', async (event, ids, withCwd) => {
   }));
 });
 
-ipcMain.on('open-external', (_event, url) => {
+// Links open in the default browser, never in an Electron window.
+function openExternal(url) {
   if (/^(https?|mailto|ftp):/i.test(url)) shell.openExternal(url);
-});
+}
+
+ipcMain.on('open-external', (_event, url) => openExternal(url));
 
 ipcMain.on('window:close', (event) => {
   BrowserWindow.fromWebContents(event.sender)?.close();
@@ -377,6 +380,11 @@ function createWindow() {
   win.once('ready-to-show', () => win.show());
   // A file or link dropped outside the terminal would navigate the page away, taking every tab with it.
   win.webContents.on('will-navigate', (event) => event.preventDefault());
+  // A window.open() would get a BrowserWindow with our preload, i.e. a remote page with shell access.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    openExternal(url);
+    return { action: 'deny' };
+  });
 
   let confirmed = false;
   win.on('close', (event) => {
