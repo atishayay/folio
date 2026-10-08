@@ -1,0 +1,20 @@
+<!-- Folio app icon: option 8a from the "Vertical Tabs Terminal" design.
+     The 256-unit artwork sits on Apple's macOS icon grid: an 824px tile
+     centered on a 1024px canvas with a soft drop shadow. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.3" />
+    </filter>
+  </defs>
+  <g filter="url(#shadow)">
+    <g transform="translate(100 100) scale(3.21875)">
+      <rect width="256" height="256" rx="58" fill="#000000" />
+      <circle cx="56" cy="96" r="9" fill="#2BB680" />
+      <circle cx="56" cy="128" r="9" fill="#FFFFFF" />
+      <circle cx="56" cy="160" r="9" fill="#565A5E" />
+      <path d="M104 92L140 128L104 164" fill="none" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="M164 164H204" fill="none" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round" />
+    </g>
+  </g>
+</svg>

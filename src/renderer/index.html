@@ -1,0 +1,49 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+    />
+    <title>Folio</title>
+    <link rel="stylesheet" href="../../node_modules/@xterm/xterm/css/xterm.css" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <aside id="sidebar">
+      <div class="sidebar-top drag"></div>
+      <ol id="tabs"></ol>
+      <button id="new-tab" title="New Tab (⌘T)">
+        <span class="plus">+</span>
+        <span>New Tab</span>
+      </button>
+    </aside>
+    <div id="resizer"></div>
+
+    <main id="main">
+      <header id="header" class="drag">
+        <span id="header-title"></span>
+      </header>
+      <div id="terminals">
+        <div id="size-hint" hidden></div>
+        <div id="find" hidden>
+          <input id="find-input" type="text" placeholder="Find" spellcheck="false" autocomplete="off" />
+          <span id="find-count"></span>
+          <button id="find-prev" title="Previous (⇧⌘G)">&#x2191;</button>
+          <button id="find-next" title="Next (⌘G)">&#x2193;</button>
+          <button id="find-close" title="Close (Esc)">&#x2715;</button>
+        </div>
+      </div>
+    </main>
+
+    <script src="../../node_modules/@xterm/xterm/lib/xterm.js"></script>
+    <script src="../../node_modules/@xterm/addon-fit/lib/addon-fit.js"></script>
+    <script src="../../node_modules/@xterm/addon-search/lib/addon-search.js"></script>
+    <script src="../../node_modules/@xterm/addon-unicode11/lib/addon-unicode11.js"></script>
+    <script src="../../node_modules/@xterm/addon-web-links/lib/addon-web-links.js"></script>
+    <script src="../../node_modules/@xterm/addon-webgl/lib/addon-webgl.js"></script>
+    <script src="../themes.js"></script>
+    <script src="renderer.js"></script>
+  </body>
+</html>

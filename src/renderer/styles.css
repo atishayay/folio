@@ -1,0 +1,372 @@
+/* Color variables (--sidebar-bg, --accent, --term-bg, ...) are set from the
+   active theme by applyTheme() in renderer.js, named after the keys of
+   FOLIO_THEMES.chrome(). */
+:root {
+  --sidebar-width: 220px;
+  --header-height: 38px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  display: flex;
+  /* transparent so the window's sidebar vibrancy shows through */
+  background: transparent;
+  color: var(--sidebar-fg);
+  font: 13px -apple-system, BlinkMacSystemFont, sans-serif;
+  user-select: none;
+  cursor: default;
+}
+
+.drag {
+  -webkit-app-region: drag;
+}
+
+button,
+input {
+  -webkit-app-region: no-drag;
+  font: inherit;
+  color: inherit;
+}
+
+/* ---- Sidebar ------------------------------------------------------------ */
+
+#sidebar {
+  width: var(--sidebar-width);
+  background: var(--sidebar-bg); /* transparent for Folio themes: shows the macOS sidebar material */
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sidebar-top {
+  height: var(--header-height);
+  flex: none;
+}
+
+#tabs {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 4px 8px;
+  list-style: none;
+  overflow-y: auto;
+}
+
+#tabs::-webkit-scrollbar {
+  width: 0;
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  margin-bottom: 2px;
+  padding: 5px 8px 5px 6px;
+  border-radius: 7px;
+}
+
+.tab:hover {
+  background: var(--sidebar-hover);
+}
+
+.tab.active {
+  background: var(--sidebar-active);
+}
+
+.tab.dragging {
+  opacity: 0.4;
+}
+
+.tab-status {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.tab.activity .tab-status {
+  background: var(--accent);
+}
+
+.tab.bell .tab-status {
+  background: var(--bell);
+}
+
+.tab-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.tab-title,
+.tab-sub {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tab-title {
+  font-weight: 500;
+  line-height: 17px;
+}
+
+.tab.busy .tab-title {
+  font-weight: 600;
+}
+
+.tab-sub {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--sidebar-muted);
+}
+
+.tab.exited .tab-title {
+  color: var(--sidebar-muted);
+  font-style: italic;
+}
+
+.tab-rename {
+  width: 100%;
+  padding: 0 3px;
+  margin: 0 -3px;
+  border: none;
+  border-radius: 3px;
+  outline: 2px solid var(--accent);
+  background: var(--input-bg);
+  font-weight: 500;
+  line-height: 17px;
+  user-select: text;
+}
+
+.tab-key {
+  flex: none;
+  font-size: 11px;
+  color: var(--sidebar-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.tab-close {
+  display: none;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--sidebar-muted);
+  font-size: 10px;
+  align-items: center;
+  justify-content: center;
+}
+
+.tab-close:hover {
+  background: var(--sidebar-active);
+  color: var(--sidebar-fg);
+}
+
+.tab:hover .tab-key {
+  display: none;
+}
+
+.tab:hover .tab-close {
+  display: flex;
+}
+
+#new-tab {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 8px 10px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--sidebar-muted);
+  text-align: left;
+}
+
+#new-tab:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-fg);
+}
+
+#new-tab .plus {
+  width: 6px;
+  margin-right: 4px;
+  font-size: 16px;
+  line-height: 1;
+}
+
+#resizer {
+  position: relative;
+  flex: none;
+  width: 1px;
+  background: var(--divider);
+  cursor: col-resize;
+  z-index: 5;
+}
+
+#resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  right: -3px;
+}
+
+body.resizing,
+body.resizing * {
+  cursor: col-resize !important;
+}
+
+body.sidebar-hidden #sidebar,
+body.sidebar-hidden #resizer {
+  display: none;
+}
+
+/* ---- Terminal area ------------------------------------------------------ */
+
+#main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--term-bg);
+}
+
+#header {
+  height: var(--header-height);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  color: var(--header-fg);
+  font-weight: 600;
+}
+
+body.sidebar-hidden #header {
+  padding: 0 84px; /* clear the traffic lights */
+}
+
+#header-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#terminals {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.term {
+  position: absolute;
+  top: 2px;
+  left: 12px;
+  right: 4px;
+  bottom: 8px;
+}
+
+.term:not(.active) {
+  display: none;
+}
+
+/* Files dragged over the terminal; dropping pastes their paths */
+#terminals.drop-target::after {
+  content: '';
+  position: absolute;
+  inset: 0 2px 6px 6px;
+  z-index: 20;
+  border: 2px solid var(--accent);
+  border-radius: 8px;
+  pointer-events: none;
+}
+
+/* Floating panels over the terminal */
+#size-hint,
+#find {
+  position: absolute;
+  z-index: 10;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--sidebar-fg);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
+}
+
+#size-hint {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 6px 14px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+#find {
+  top: 6px;
+  right: 18px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+}
+
+#find-input {
+  width: 190px;
+  padding: 3px 7px;
+  border: 1px solid var(--panel-border);
+  border-radius: 5px;
+  outline: none;
+  background: var(--input-bg);
+  user-select: text;
+}
+
+#find-input:focus {
+  border-color: var(--accent);
+}
+
+#find-count {
+  min-width: 64px;
+  padding: 0 6px;
+  color: var(--sidebar-muted);
+  font-size: 11px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+#find button {
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--sidebar-muted);
+}
+
+#find button:hover {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-fg);
+}
