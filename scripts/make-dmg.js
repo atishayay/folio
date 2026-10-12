@@ -22,9 +22,11 @@ try {
   execFileSync('ditto', [app, path.join(staging, `${productName}.app`)]);
   fs.symlinkSync('/Applications', path.join(staging, 'Applications'));
   const dmg = path.join(dist, `${productName}-${version}-${arch}.dmg`);
+  // ULMO (LZMA) is about a third smaller than UDZO (zlib), at the cost of a slower
+  // build. It needs macOS 10.15+, older than any macOS that Electron still supports.
   execFileSync(
     'hdiutil',
-    ['create', '-volname', productName, '-srcfolder', staging, '-fs', 'HFS+', '-format', 'UDZO', '-ov', dmg],
+    ['create', '-volname', productName, '-srcfolder', staging, '-fs', 'HFS+', '-format', 'ULMO', '-ov', dmg],
     { stdio: 'inherit' },
   );
   console.log(dmg);
