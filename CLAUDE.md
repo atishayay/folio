@@ -19,6 +19,7 @@ There is no build step, bundler, linter, or test suite. The renderer loads the U
 
 Packaging notes:
 - `--asar.unpackDir=node_modules/node-pty` is required. node-pty execs `spawn-helper`, which can't run from inside an asar.
+- The `--ignore` regex drops node-pty's Windows prebuilds, conpty, and winpty sources (about 60 MB, mostly `.pdb` debug symbols). Being unpacked, node-pty would otherwise ship whole. macOS only loads `lib/` and `prebuilds/darwin-<arch>/` (or `build/Release/` if it was compiled locally).
 - The `codesign --sign -` step is required. Renaming the bundle invalidates Electron's signature, and Apple Silicon refuses to launch it.
 - If the user is running `dist/.../Folio.app`, ask them to quit before running `npm run package` (it overwrites that bundle).
 

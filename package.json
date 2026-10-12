@@ -10,7 +10,7 @@
     "postinstall": "node scripts/fix-pty-perms.js",
     "icon": "electron scripts/build-icon.js",
     "dmg": "npm run package && node scripts/make-dmg.js",
-    "package": "electron-packager . Folio --out=dist --overwrite --icon=assets/icon.icns --app-bundle-id=dev.folio.terminal --app-category-type=public.app-category.developer-tools --asar.unpackDir=node_modules/node-pty && codesign --force --deep --sign - dist/Folio-darwin-*/Folio.app"
+    "package": "electron-packager . Folio --out=dist --overwrite --icon=assets/icon.icns --app-bundle-id=dev.folio.terminal --app-category-type=public.app-category.developer-tools --asar.unpackDir=node_modules/node-pty --ignore='^/node_modules/node-pty/(deps|third_party|prebuilds/win32-)' && codesign --force --deep --sign - dist/Folio-darwin-*/Folio.app"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",
