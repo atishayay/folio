@@ -189,6 +189,117 @@ input {
   display: flex;
 }
 
+/* Folders: a quiet labeled line above their tabs; click it to collapse */
+.folder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 10px 8px 2px;
+  border-radius: 7px;
+  color: var(--sidebar-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.folder:first-child {
+  height: 22px;
+  padding-top: 2px;
+}
+
+.folder:hover {
+  color: var(--sidebar-fg);
+}
+
+.folder-name {
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.folder-line {
+  flex: 1;
+  min-width: 12px;
+  height: 1px;
+  background: var(--sidebar-active);
+}
+
+.folder-status {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: none;
+}
+
+.folder.activity .folder-status {
+  display: block;
+  background: var(--accent);
+}
+
+.folder.bell .folder-status {
+  display: block;
+  background: var(--bell);
+}
+
+.folder-count {
+  flex: none;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.folder-chevron {
+  flex: none;
+  width: 8px;
+  font-size: 13px;
+  line-height: 1;
+  text-align: center;
+  transform: rotate(90deg);
+  opacity: 0;
+  transition: transform 0.12s;
+}
+
+.folder:hover .folder-chevron,
+.folder.collapsed .folder-chevron {
+  opacity: 1;
+}
+
+.folder.collapsed .folder-chevron {
+  transform: none;
+}
+
+/* Collapsed with the active tab inside */
+.folder.active .folder-name {
+  color: var(--sidebar-fg);
+}
+
+.folder.drop-into {
+  color: var(--accent);
+}
+
+.folder.drop-into .folder-line {
+  background: var(--accent);
+}
+
+.tab.drop-into {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.folder-rename {
+  width: 60%;
+  padding: 0 3px;
+  margin: -1px -3px;
+  border: none;
+  border-radius: 3px;
+  outline: 2px solid var(--accent);
+  background: var(--input-bg);
+  font-size: 11px;
+  font-weight: 600;
+  user-select: text;
+}
+
 #new-tab {
   flex: none;
   display: flex;

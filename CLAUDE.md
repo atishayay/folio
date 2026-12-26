@@ -35,7 +35,9 @@ Three processes, with no framework:
 - **`src/preload.js`** exposes `window.folio`, a thin IPC bridge. The page is sandboxed with contextIsolation on.
 - **`src/renderer/renderer.js`** (one classic script, top-level globals) owns tabs and UI:
   - xterm instances, the sidebar, find, layout, and fit.
-  - The `tabs` array is in sidebar order; `placeTab()` is the only thing that reorders it, and it moves the DOM item too.
+  - The `tabs` array is in sidebar order; `placeTab()` is the only thing that reorders it. It calls `regroup()`, which lays out the DOM.
+  - **Folders** (`folders` array, `tab.folder` = a folder id or null) are a labeled divider (`li.folder`) above a run of tabs. `regroup()` keeps the order as ungrouped tabs first, then each folder's tabs together. It also drops empty folders and reorders the sidebar's DOM, including the headers. Clicking a header collapses it. Collapsed tabs get `hidden`, ⌘1–9 and ⌘⇧[/] count visible tabs only, and a collapsed header shows its tabs' activity dot.
+  - Grouping is drag-only. Dropping on the middle third of a tab, or on a folder header, groups the tabs; the top and bottom reorder, and the dragged tab joins that neighbor's folder. Folders are saved in the restore layout (`folders`, plus `folder` on each tab). `restoring` keeps them from being pruned while their tabs are recreated.
   - `tab.id` is chosen by the renderer and doubles as the PTY session id, so `byId` routes output even before `pty:create` resolves. `tab.ready` settles once the shell has spawned.
 
 ### IPC flow
