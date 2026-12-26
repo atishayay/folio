@@ -17,7 +17,7 @@ contextBridge.exposeInMainWorld('folio', {
   closePreview: (id) => ipcRenderer.send('preview:close', id),
   closeWindow: () => ipcRenderer.send('window:close'),
   bell: () => ipcRenderer.send('bell'),
-  contextMenu: (kind, tabId) => ipcRenderer.send('context-menu', kind, tabId),
+  contextMenu: (kind, id, opts) => ipcRenderer.send('context-menu', kind, id, opts),
   pathForFile: (file) => webUtils.getPathForFile(file), // '' for data with no file behind it
 
   onData: on('pty:data'),

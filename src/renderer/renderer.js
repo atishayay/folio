@@ -50,10 +50,13 @@ const localHost = params.get('hostname');
 // Chosen in the main process: arrives in the page URL, then as 'theme' events.
 let theme = FOLIO_THEMES.byId[params.get('theme')] || FOLIO_THEMES.byId[FOLIO_THEMES.defaults.dark];
 
-const tabs = []; // in sidebar order
+const tabs = []; // in sidebar order: ungrouped tabs first, then each folder's tabs together
 const byId = new Map(); // tab id (also its PTY session id in main) -> tab
 let active = null;
 let nextId = 1;
+const folders = []; // in sidebar order; a tab's `folder` is one of their ids, or null
+let nextFolderId = 1;
+let restoring = false; // saved folders stay while their tabs are being recreated
 let fontSize = store.get('fontSize', DEFAULT_FONT_SIZE);
 
 // ---------------------------------------------------------------------------
@@ -71,8 +74,9 @@ function subtitle(tab) {
   return tab.exitCode !== null ? `exited (${tab.exitCode})` : tab.cwd || '';
 }
 
-// `restore` comes from the saved session: { cwd, customName, agent }.
-function createTab({ cwdFrom, index = tabs.length, restore = null } = {}) {
+// `restore` comes from the saved session: { cwd, customName, agent, folder }.
+// New tabs join `folder` (by default the active tab's), at the end of it.
+function createTab({ cwdFrom, index = tabs.length, folder = active?.folder ?? null, restore = null } = {}) {
   const host = document.createElement('div');
   host.className = 'term';
   el.terminals.append(host);
@@ -109,6 +113,7 @@ function createTab({ cwdFrom, index = tabs.length, restore = null } = {}) {
     webgl: null, // WebglAddon; null = not loaded yet or context lost, false = unsupported
     ready: null, // settles once main has spawned the shell
     customName: restore?.customName || null,
+    folder: folderById(restore ? restore.folder : folder) ? (restore ? restore.folder : folder) : null,
     oscTitle: '',
     process: '',
     isShell: true,
@@ -121,6 +126,8 @@ function createTab({ cwdFrom, index = tabs.length, restore = null } = {}) {
   buildItem(tab);
   byId.set(tab.id, tab);
   placeTab(tab, index);
+  if (!restore) reveal(tab);
+  renderAll(); // shortcut numbers shift when a tab lands mid-list
 
   activate(tab, { focus: false });
   term.open(host);
@@ -179,6 +186,7 @@ function createTab({ cwdFrom, index = tabs.length, restore = null } = {}) {
       term.write(`\x1b[31mCould not start a shell: ${reason}\x1b[0m\r\n`);
       render(tab);
     });
+  return tab;
 }
 
 function write(tab, data) {
@@ -233,7 +241,7 @@ function buildItem(tab) {
   });
   li.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    api.contextMenu('tab', tab.id);
+    api.contextMenu('tab', tab.id, { inFolder: tab.folder != null });
   });
   li.addEventListener('dragstart', (e) => {
     dragging = tab;
@@ -244,7 +252,8 @@ function buildItem(tab) {
   li.addEventListener('dragend', () => {
     li.classList.remove('dragging');
     dragging = null;
-    if (active) focusTab(active);
+    // Dropping onto a tab makes a folder and starts renaming it; keep that focus.
+    if (active && !document.activeElement?.matches('input')) focusTab(active);
   });
 }
 
@@ -253,8 +262,8 @@ function render(tab) {
   const title = displayTitle(tab);
   setText(els.title, title);
   setText(els.sub, subtitle(tab));
-  const i = tabs.indexOf(tab);
-  setText(els.key, i < 9 ? `⌘${i + 1}` : '');
+  const i = visibleTabs().indexOf(tab);
+  setText(els.key, i !== -1 && i < 9 ? `⌘${i + 1}` : '');
   const tooltip = [title, tab.cwd].filter(Boolean).join('\n');
   if (item.title !== tooltip) item.title = tooltip;
   item.classList.toggle('active', tab === active);
@@ -263,10 +272,13 @@ function render(tab) {
   item.classList.toggle('exited', tab.exitCode !== null);
   item.classList.toggle('busy', !tab.isShell && tab.exitCode === null);
   if (tab === active) renderHeader();
+  const folder = folderById(tab.folder);
+  if (folder) renderFolder(folder);
 }
 
 function renderAll() {
   tabs.forEach(render);
+  folders.forEach(renderFolder);
 }
 
 function renderHeader() {
@@ -311,13 +323,16 @@ function focusTab(tab) {
   }
 }
 
-// Puts a tab at `index` in both the tabs array and the sidebar.
-function placeTab(tab, index) {
+// Puts a tab at `index` in the tabs array, in `folder`, and lays out the sidebar.
+// The only thing that reorders tabs. Grouping wins over `index`: the tab ends up
+// at the nearest spot inside its folder's run.
+function placeTab(tab, index, folder = tab.folder) {
   const from = tabs.indexOf(tab);
   if (from !== -1) tabs.splice(from, 1);
   index = Math.max(0, Math.min(index, tabs.length));
   tabs.splice(index, 0, tab);
-  el.tabs.insertBefore(tab.item, tabs[index + 1]?.item ?? null);
+  tab.folder = folderById(folder) ? folder : null;
+  regroup();
   saveLayoutSoon();
 }
 
@@ -330,6 +345,7 @@ function removeTab(tab) {
   tab.preview?.remove();
   tab.host.remove();
   tab.item.remove();
+  regroup();
   saveLayoutSoon();
   if (!tabs.length) {
     api.closeWindow();
@@ -337,7 +353,8 @@ function removeTab(tab) {
   }
   if (tab === active) {
     active = null;
-    activate(tabs[Math.min(i, tabs.length - 1)]);
+    const next = tabs.slice(i).find(isVisible) || tabs.slice(0, i).reverse().find(isVisible);
+    activate(next || tabs[Math.min(i, tabs.length - 1)]);
   }
   renderAll();
 }
@@ -350,17 +367,23 @@ async function closeTabs(list) {
   if (await api.closeTabs(list.map((t) => t.id))) list.forEach(removeTab);
 }
 
+// ⌘⌥↑/↓ moves a tab within its folder (or among the ungrouped tabs).
 function moveTab(tab, delta) {
   const to = tabs.indexOf(tab) + delta;
-  if (to < 0 || to >= tabs.length) return;
+  if (to < 0 || to >= tabs.length || tabs[to].folder !== tab.folder) return;
   placeTab(tab, to);
   renderAll();
 }
 
+// Skips tabs in collapsed folders, like the ⌘1–9 numbers do.
 function cycleTab(delta) {
-  if (!active || tabs.length < 2) return;
+  if (!active) return;
+  const n = tabs.length;
   const i = tabs.indexOf(active);
-  activate(tabs[(i + delta + tabs.length) % tabs.length]);
+  for (let step = 1; step < n; step++) {
+    const t = tabs[(((i + delta * step) % n) + n) % n];
+    if (isVisible(t)) return activate(t);
+  }
 }
 
 function startRename(tab) {
@@ -407,7 +430,8 @@ function saveLayoutSoon() {
   layoutTimer = setTimeout(() => {
     api.saveLayout({
       active: tabs.indexOf(active),
-      tabs: tabs.map((t) => ({ id: t.id, customName: t.customName })),
+      folders: folders.map((f) => ({ id: f.id, name: f.name, collapsed: f.collapsed })),
+      tabs: tabs.map((t) => ({ id: t.id, customName: t.customName, folder: t.folder })),
     });
   }, 200);
 }
@@ -415,8 +439,15 @@ function saveLayoutSoon() {
 async function restoreOrCreate() {
   const saved = await api.takeRestore();
   if (!saved?.tabs?.length) return createTab();
-  for (const restore of saved.tabs) createTab({ restore });
-  activate(tabs[saved.active] || tabs[tabs.length - 1]);
+  for (const f of Array.isArray(saved.folders) ? saved.folders : []) {
+    if (Number.isInteger(f?.id) && !folderById(f.id)) addFolder({ id: f.id, name: f.name, collapsed: f.collapsed });
+  }
+  restoring = true;
+  const created = saved.tabs.map((restore) => createTab({ restore }));
+  restoring = false;
+  regroup(); // drops saved folders that came back empty
+  activate(created[saved.active] || tabs[tabs.length - 1]);
+  renderAll();
 }
 
 // ---------------------------------------------------------------------------
@@ -502,26 +533,235 @@ function closePreview(tab) {
 }
 
 // ---------------------------------------------------------------------------
-// Drag to reorder
+// Folders. A folder is a labeled divider above a run of tabs; clicking the
+// label collapses it. Tabs are grouped by dragging one onto another (or onto a
+// folder's label), like stacking apps on the iPhone home screen.
+
+const folderById = (id) => (id == null ? null : folders.find((f) => f.id === id) || null);
+const isVisible = (tab) => !folderById(tab.folder)?.collapsed;
+const visibleTabs = () => tabs.filter(isVisible);
+const tabsIn = (folder) => tabs.filter((t) => t.folder === folder.id);
+
+function addFolder({ id = nextFolderId, name = 'Folder', collapsed = false, index = folders.length } = {}) {
+  nextFolderId = Math.max(nextFolderId, id + 1);
+  const folder = { id, name: String(name || 'Folder'), collapsed: !!collapsed, item: null, els: null };
+  const li = document.createElement('li');
+  li.className = 'folder';
+  li.innerHTML = `
+    <span class="folder-name"></span>
+    <span class="folder-line"></span>
+    <span class="folder-status"></span>
+    <span class="folder-count"></span>
+    <span class="folder-chevron">&#x203A;</span>`;
+  folder.item = li;
+  folder.els = { name: li.querySelector('.folder-name'), count: li.querySelector('.folder-count') };
+  li.addEventListener('click', (e) => {
+    if (!e.target.closest('input')) setCollapsed(folder, !folder.collapsed);
+  });
+  folder.els.name.addEventListener('dblclick', (e) => {
+    e.stopPropagation();
+    renameFolder(folder);
+  });
+  li.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    api.contextMenu('folder', folder.id);
+  });
+  folders.splice(index, 0, folder);
+  return folder;
+}
+
+function renderFolder(folder) {
+  const { item, els } = folder;
+  const list = tabsIn(folder);
+  setText(els.name, folder.name);
+  setText(els.count, folder.collapsed ? String(list.length) : '');
+  item.title = folder.collapsed ? list.map(displayTitle).join('\n') : '';
+  item.classList.toggle('collapsed', folder.collapsed);
+  // A collapsed folder still shows the activity dot, and that it holds the active tab.
+  item.classList.toggle('activity', folder.collapsed && list.some((t) => t.activity));
+  item.classList.toggle('bell', folder.collapsed && list.some((t) => t.bell));
+  item.classList.toggle('active', folder.collapsed && list.includes(active));
+}
+
+// Keeps each folder's tabs together (ungrouped first, then folders in order),
+// drops empty folders, and puts the sidebar's DOM in that order.
+function regroup() {
+  for (let i = folders.length - 1; i >= 0 && !restoring; i--) {
+    if (!tabs.some((t) => t.folder === folders[i].id)) folders.splice(i, 1)[0].item.remove();
+  }
+  const rank = (t) => (t.folder == null ? -1 : folders.findIndex((f) => f.id === t.folder));
+  const order = tabs.map((t, i) => [rank(t), i, t]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  tabs.splice(0, tabs.length, ...order.map((x) => x[2]));
+
+  const nodes = [];
+  let current;
+  for (const t of tabs) {
+    if (t.folder !== current && t.folder != null) nodes.push(folderById(t.folder).item);
+    current = t.folder;
+    nodes.push(t.item);
+    t.item.classList.toggle('in-folder', t.folder != null);
+    t.item.hidden = !isVisible(t);
+  }
+  nodes.forEach((node, i) => {
+    if (el.tabs.children[i] !== node) el.tabs.insertBefore(node, el.tabs.children[i] ?? null);
+  });
+}
+
+function setCollapsed(folder, collapsed) {
+  if (folder.collapsed === collapsed) return;
+  folder.collapsed = collapsed;
+  regroup();
+  renderAll();
+  saveLayoutSoon();
+  if (active) focusTab(active);
+}
+
+// Opens a tab's folder when you go to it by keyboard or open a tab in it.
+function reveal(tab) {
+  const folder = folderById(tab?.folder);
+  if (folder?.collapsed) setCollapsed(folder, false);
+}
+
+// Groups `tab` with `onto` (or alone), named after the directory, and starts renaming it.
+function groupTabs(tab, onto = null) {
+  const base = onto || tab;
+  const dir = base.cwd && base.cwd !== '/' && base.cwd !== '~' ? base.cwd.split('/').pop() : '';
+  const index = base.folder != null ? folders.findIndex((f) => f.id === base.folder) + 1 : 0;
+  const folder = addFolder({ name: dir || 'Folder', index });
+  base.folder = folder.id;
+  if (onto) placeTab(tab, tabs.indexOf(onto) + 1, folder.id);
+  else placeTab(tab, tabs.indexOf(tab), folder.id);
+  renderAll();
+  renameFolder(folder);
+}
+
+function renameFolder(folder) {
+  const nameEl = folder.els.name;
+  if (folder.item.querySelector('.folder-rename')) return;
+  const input = document.createElement('input');
+  input.className = 'folder-rename';
+  input.value = folder.name;
+  input.spellcheck = false;
+  nameEl.hidden = true;
+  nameEl.after(input);
+  input.focus();
+  input.select();
+
+  let done = false;
+  const finish = (commit) => {
+    if (done) return;
+    done = true;
+    if (commit && input.value.trim()) folder.name = input.value.trim();
+    input.remove();
+    nameEl.hidden = false;
+    renderFolder(folder);
+    saveLayoutSoon();
+    if (active) focusTab(active);
+  };
+  input.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') finish(true);
+    else if (e.key === 'Escape') finish(false);
+  });
+  input.addEventListener('click', (e) => e.stopPropagation());
+  input.addEventListener('blur', () => finish(true));
+}
+
+function folderAction(action, folder) {
+  if (!folder) return;
+  const list = tabsIn(folder);
+  switch (action) {
+    case 'rename':
+      return renameFolder(folder);
+    case 'newTab': {
+      const last = list[list.length - 1];
+      reveal(last);
+      return createTab({ cwdFrom: last?.id, folder: folder.id });
+    }
+    case 'ungroup':
+      list.forEach((t) => (t.folder = null));
+      regroup();
+      renderAll();
+      return saveLayoutSoon();
+    case 'close':
+      return closeTabs(list);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Dragging tabs: the top and bottom of a tab reorder (the dragged tab joins
+// that tab's folder); its middle, or a folder's label, groups them.
 
 let dragging = null;
+let dropInto = null; // the tab or folder item lit up as a grouping target
+
+function setDropInto(node) {
+  if (dropInto === node) return;
+  dropInto?.classList.remove('drop-into');
+  dropInto = node;
+  dropInto?.classList.add('drop-into');
+}
 
 el.tabs.addEventListener('dragover', (e) => {
   if (!dragging) return;
   e.preventDefault();
+  const folderItem = e.target.closest('.folder');
+  if (folderItem) {
+    const folder = folders.find((f) => f.item === folderItem);
+    setDropInto(folder && folder.id !== dragging.folder ? folderItem : null);
+    return;
+  }
   const overItem = e.target.closest('.tab');
   const over = overItem && tabs.find((t) => t.item === overItem);
-  if (!over || over === dragging) return;
+  if (!over) {
+    // Empty space below the tabs: take the tab out of its folder.
+    setDropInto(null);
+    if (e.target === el.tabs && dragging.folder != null) {
+      placeTab(dragging, tabs.filter((t) => t.folder == null).length, null);
+      renderAll();
+    }
+    return;
+  }
+  if (over === dragging) return setDropInto(null);
   const r = overItem.getBoundingClientRect();
+  const y = (e.clientY - r.top) / r.height;
+  if (y > 0.28 && y < 0.72 && !(over.folder != null && over.folder === dragging.folder)) {
+    setDropInto(overItem);
+    return;
+  }
+  setDropInto(null);
   const from = tabs.indexOf(dragging);
-  let to = tabs.indexOf(over) + (e.clientY > r.top + r.height / 2 ? 1 : 0);
+  let to = tabs.indexOf(over) + (y > 0.5 ? 1 : 0);
   if (from < to) to--; // index after the dragged tab is lifted out
-  if (to !== from) {
-    placeTab(dragging, to);
+  if (to !== from || dragging.folder !== over.folder) {
+    placeTab(dragging, to, over.folder);
     renderAll();
   }
 });
-el.tabs.addEventListener('drop', (e) => e.preventDefault());
+
+el.tabs.addEventListener('dragleave', (e) => {
+  if (!el.tabs.contains(e.relatedTarget)) setDropInto(null);
+});
+
+el.tabs.addEventListener('drop', (e) => {
+  e.preventDefault();
+  const target = dropInto;
+  setDropInto(null);
+  if (!dragging || !target) return;
+  const folder = folders.find((f) => f.item === target);
+  if (folder) {
+    const list = tabsIn(folder);
+    placeTab(dragging, tabs.indexOf(list[list.length - 1]) + 1, folder.id);
+    return renderAll();
+  }
+  const onto = tabs.find((t) => t.item === target);
+  if (!onto) return;
+  if (onto.folder != null) {
+    placeTab(dragging, tabs.indexOf(onto) + 1, onto.folder);
+    return renderAll();
+  }
+  groupTabs(dragging, onto);
+});
 
 // ---------------------------------------------------------------------------
 // Dropping files on the terminal pastes their paths, like Terminal.app. Claude
@@ -768,14 +1008,20 @@ api.onMenu((action, tabId) => {
   const focusedInput = document.activeElement?.tagName === 'INPUT' ? document.activeElement : null;
 
   if (action.startsWith('selectTab:')) {
-    activate(tabs[Number(action.split(':')[1])]);
+    activate(visibleTabs()[Number(action.split(':')[1])]);
     return;
   }
+  if (action.startsWith('folder:')) return folderAction(action.slice(7), folderById(tabId));
   switch (action) {
     case 'newTab':
       return createTab({ cwdFrom: active?.id });
     case 'duplicateTab':
-      return target && createTab({ cwdFrom: target.id, index: tabs.indexOf(target) + 1 });
+      return target && createTab({ cwdFrom: target.id, index: tabs.indexOf(target) + 1, folder: target.folder });
+    case 'newFolderWithTab':
+      return target && groupTabs(target);
+    case 'removeFromFolder':
+      if (target) placeTab(target, tabs.indexOf(target), null);
+      return renderAll();
     case 'closeTab':
       if (tabId == null && target?.preview?.contains(document.activeElement)) return closePreview(target);
       return closeTabs([target]);

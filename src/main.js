@@ -275,14 +275,26 @@ ipcMain.on('bell', (event) => {
   if (win && !win.isFocused()) app.dock?.bounce('informational');
 });
 
-ipcMain.on('context-menu', (event, kind, tabId) => {
+// `id` is a tab id, or a folder id for kind 'folder' (whose actions start with 'folder:').
+ipcMain.on('context-menu', (event, kind, id, opts = {}) => {
   const win = BrowserWindow.fromWebContents(event.sender);
-  const send = (action) => () => win.webContents.send('menu', action, tabId);
+  const send = (action) => () => win.webContents.send('menu', action, id);
   const template =
-    kind === 'tab'
+    kind === 'folder'
+      ? [
+          { label: 'New Tab in Folder', click: send('folder:newTab') },
+          { label: 'Rename Folder…', click: send('folder:rename') },
+          { label: 'Ungroup', click: send('folder:ungroup') },
+          { type: 'separator' },
+          { label: 'Close Tabs in Folder', click: send('folder:close') },
+        ]
+      : kind === 'tab'
       ? [
           { label: 'Rename Tab…', click: send('renameTab') },
           { label: 'Duplicate Tab', click: send('duplicateTab') },
+          { type: 'separator' },
+          { label: 'New Folder with Tab', click: send('newFolderWithTab') },
+          ...(opts?.inFolder ? [{ label: 'Remove from Folder', click: send('removeFromFolder') }] : []),
           { type: 'separator' },
           { label: 'Close Tab', click: send('closeTab') },
           { label: 'Close Other Tabs', click: send('closeOtherTabs') },
